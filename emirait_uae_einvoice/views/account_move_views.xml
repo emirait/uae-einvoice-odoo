@@ -33,8 +33,9 @@
                             <field name="emirait_sent_at"/>
                         </group>
                         <group>
-                            <field name="emirait_print_url" widget="url" invisible="not emirait_print_url"/>
-                            <field name="emirait_compliance_url" widget="url" invisible="not emirait_compliance_url"/>
+                            <field name="emirait_print_url" widget="url" text="Open the PDF" invisible="not emirait_print_url"/>
+                            <field name="emirait_compliance_url" widget="url" text="Open the compliance record"
+                                   invisible="not emirait_compliance_url"/>
                         </group>
                     </group>
                     <field name="emirait_message" nolabel="1" invisible="not emirait_message"/>

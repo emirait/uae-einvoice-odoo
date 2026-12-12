@@ -1,7 +1,7 @@
 # Part of EmiraIT UAE E-Invoicing. See LICENSE file for full copyright and licensing details.
 {
     "name": "UAE E-Invoicing (PINT AE) by EmiraIT",
-    "version": "18.0.1.0.0",
+    "version": "18.0.1.0.1",
     "summary": "Send customer invoices and credit notes as UAE e-invoices (Peppol PINT AE) and receive supplier "
                "e-invoices as draft bills, through the EmiraIT e-invoicing API.",
     "description": "Sends posted customer invoices and credit notes as UAE e-invoices (Peppol PINT AE) through "

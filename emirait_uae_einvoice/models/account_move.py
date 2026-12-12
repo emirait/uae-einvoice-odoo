@@ -312,9 +312,11 @@ class AccountMove(models.Model):
         if values:
             self.write(values)
             if values.get("emirait_state") in FINAL_STATUSES:
-                self.message_post(body=_("UAE e-invoice status: %(status)s. %(message)s",
-                                         status=dict(self._fields["emirait_state"].selection)[status],
-                                         message=self.emirait_message or ""))
+                label = dict(self._fields["emirait_state"].selection)[status]
+                detail = (self.emirait_message or "").strip()
+                if detail.rstrip(".").lower() == label.lower():
+                    detail = ""  # "Accepted." says nothing the status does not.
+                self.message_post(body=_("UAE e-invoice status: %(status)s. %(message)s", status=label, message=detail).strip())
         return res
 
     @api.model

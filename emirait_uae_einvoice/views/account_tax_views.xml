@@ -5,7 +5,7 @@
         <field name="model">account.tax</field>
         <field name="inherit_id" ref="account.view_tax_form"/>
         <field name="arch" type="xml">
-            <xpath expr="//field[@name='tax_group_id']" position="after">
+            <xpath expr="//field[@name='tax_scope']" position="after">
                 <field name="emirait_category"/>
                 <field name="emirait_exemption_code" invisible="emirait_category != 'E'"
                        required="emirait_category == 'E'"/>
