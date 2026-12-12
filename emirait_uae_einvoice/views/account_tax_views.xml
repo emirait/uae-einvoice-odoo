@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_tax_form_emirait" model="ir.ui.view">
+        <field name="name">account.tax.form.emirait</field>
+        <field name="model">account.tax</field>
+        <field name="inherit_id" ref="account.view_tax_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='tax_group_id']" position="after">
+                <field name="emirait_category"/>
+                <field name="emirait_exemption_code" invisible="emirait_category != 'E'"
+                       required="emirait_category == 'E'"/>
+                <field name="emirait_exemption_reason" invisible="emirait_category not in ('E', 'O')"
+                       required="emirait_category == 'O'"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

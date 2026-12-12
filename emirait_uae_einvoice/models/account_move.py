@@ -1,0 +1,500 @@
+# Part of EmiraIT UAE E-Invoicing. See LICENSE file for full copyright and licensing details.
+import json
+import logging
+from datetime import timedelta
+
+from odoo import _, api, fields, models
+from odoo.exceptions import UserError
+
+from ..emirait_api import (
+    CREDIT_REASONS,
+    DEFAULT_CREDIT_REASON,
+    FINAL_STATUSES,
+    GET_KEY_URL,
+    idempotency_key,
+    tax_category,
+    trn_of,
+    unit_code,
+)
+
+_logger = logging.getLogger(__name__)
+
+# A sent document with no final answer after this long is marked "unknown" and no longer polled.
+POLL_DAYS = 7
+CREDIT_TYPE_CODES = ("381", "81", "261")
+
+
+class AccountMove(models.Model):
+    _inherit = "account.move"
+
+    emirait_state = fields.Selection(
+        [
+            ("to_send", "To send"),
+            ("queued", "Queued"),
+            ("submitted", "Submitted"),
+            ("success", "Accepted"),
+            ("failed", "Failed"),
+            ("rejected", "Rejected"),
+            ("error", "Error"),
+            ("unknown", "No final answer"),
+            ("received", "Received"),
+        ],
+        string="E-invoice",
+        copy=False,
+        index=True,
+        readonly=True,
+    )
+    emirait_uuid = fields.Char(string="E-invoice ID", copy=False, index=True, readonly=True)
+    emirait_message = fields.Text(string="E-invoice message", copy=False, readonly=True)
+    emirait_print_url = fields.Char(string="E-invoice PDF", copy=False, readonly=True)
+    emirait_compliance_url = fields.Char(string="Compliance link", copy=False, readonly=True)
+    emirait_sent_at = fields.Datetime(string="E-invoice sent", copy=False, readonly=True)
+    emirait_credit_reason = fields.Selection(
+        CREDIT_REASONS,
+        string="Credit reason (UAE)",
+        default=DEFAULT_CREDIT_REASON,
+        copy=False,
+        help="Why this credit note is issued, as UAE e-invoices state it. A volume discount does not refer to one "
+        "invoice; every other reason refers to the invoice being credited.",
+    )
+
+    # ------------------------------------------------------------------
+    # Which invoices are e-invoiced
+    # ------------------------------------------------------------------
+
+    def _emirait_is_outgoing(self):
+        self.ensure_one()
+        return self.move_type in ("out_invoice", "out_refund") and self.state == "posted"
+
+    def _emirait_buyer_endpoint(self):
+        """The customer's Peppol address as "scheme:id", when Odoo's Peppol fields are installed and filled."""
+        partner = self.commercial_partner_id
+        if "peppol_endpoint" in partner._fields and partner.peppol_endpoint and partner.peppol_eas:
+            return "%s:%s" % (partner.peppol_eas, partner.peppol_endpoint)
+        return None
+
+    def _emirait_is_b2b(self):
+        """UAE e-invoices go to business customers: the customer needs a TRN or a Peppol address."""
+        self.ensure_one()
+        return bool(trn_of(self.commercial_partner_id.vat) or self._emirait_buyer_endpoint())
+
+    # ------------------------------------------------------------------
+    # The simple invoice JSON (the gateway builds the PINT AE XML)
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _emirait_clean(value):
+        """Drops empty values, so the API sees only what the ERP really holds."""
+        if isinstance(value, dict):
+            cleaned = {k: AccountMove._emirait_clean(v) for k, v in value.items()}
+            # By identity for False: 0 == False in Python, and a 0% rate or a zero amount must stay.
+            return {k: v for k, v in cleaned.items() if v is not None and v is not False and v not in ("", {}, [])}
+        if isinstance(value, list):
+            return [AccountMove._emirait_clean(v) for v in value]
+        return value
+
+    def _emirait_payload(self):
+        self.ensure_one()
+        company = self.company_id
+        partner = self.commercial_partner_id
+        is_credit = self.move_type == "out_refund"
+        currency = self.currency_id.name
+
+        payload = {
+            "type": "credit_note" if is_credit else "invoice",
+            "number": self.name,
+            "issue_date": fields.Date.to_string(self.invoice_date),
+            "currency": currency,
+            "buyer_reference": (self.ref or "")[:200],
+            "seller": {
+                "trn": trn_of(company.vat),
+                "name": company.name,
+                "legal_id": company.company_registry,
+                "address": {
+                    "street": company.street,
+                    "additional_street": company.street2,
+                    "city": company.city,
+                    "postal_code": company.zip,
+                    "emirate": company.state_id.name,
+                },
+            },
+            "buyer": {
+                "name": partner.name,
+                "trn": trn_of(partner.vat),
+                "endpoint": self._emirait_buyer_endpoint(),
+                "address": {
+                    "street": partner.street,
+                    "additional_street": partner.street2,
+                    "city": partner.city,
+                    "postal_code": partner.zip,
+                    "emirate": partner.state_id.name,
+                    "country": partner.country_id.code or "AE",
+                },
+            },
+            "lines": self._emirait_lines(),
+            "total": self.amount_total,
+        }
+        if not is_credit:
+            payload["due_date"] = fields.Date.to_string(self.invoice_date_due or self.invoice_date)
+            payload.update(self._emirait_payment_means())
+        if is_credit:
+            payload["credit_reason_code"] = self.emirait_credit_reason or DEFAULT_CREDIT_REASON
+        if is_credit and self.reversed_entry_id and payload["credit_reason_code"] != "VD":
+            payload["billing_reference"] = {
+                "number": self.reversed_entry_id.name,
+                "issue_date": fields.Date.to_string(self.reversed_entry_id.invoice_date),
+            }
+        if currency != "AED" and self.amount_total:
+            payload["exchange_rate"] = round(abs(self.amount_total_signed) / self.amount_total, 6)
+        return self._emirait_clean(payload)
+
+    def _emirait_lines(self):
+        lines = []
+        for line in self.invoice_line_ids.filtered(lambda l: l.display_type == "product" and l.quantity):
+            tax = line.tax_ids.filtered(lambda t: t.amount_type == "percent")[:1]
+            percent = tax.amount if tax else 0.0
+            category = tax_category(percent, tax.emirait_category if tax else None)
+            item = {
+                "name": (line.product_id.name or line.name or _("Item"))[:500],
+                "description": (line.name or "")[:1000],
+                "sku": line.product_id.default_code,
+                "quantity": line.quantity,
+                "unit_code": unit_code(line.product_uom_id.name),
+                "unit_price": line.price_unit,
+                # After the line discount, excluding VAT, in the invoice currency.
+                "net_amount": line.price_subtotal,
+                "tax_category": category,
+                "tax_percent": percent,
+            }
+            if category == "E":
+                item["exemption_reason_code"] = tax.emirait_exemption_code
+                item["exemption_reason"] = tax.emirait_exemption_reason
+            elif category == "O":
+                item["exemption_reason"] = tax.emirait_exemption_reason or tax.description or tax.name
+            lines.append(item)
+        return lines
+
+    def _emirait_payment_means(self):
+        """A credit transfer to the invoice's bank account (an IBAN), else "not defined"."""
+        account = (self.partner_bank_id.acc_number or "").replace(" ", "").upper()
+        if len(account) >= 15 and account[:2].isalpha():
+            return {"payment_means_code": "30", "payee_iban": account}
+        return {"payment_means_code": "1"}
+
+    # ------------------------------------------------------------------
+    # Buttons
+    # ------------------------------------------------------------------
+
+    def _emirait_check_sendable(self):
+        self.ensure_one()
+        if not self._emirait_is_outgoing():
+            raise UserError(_("Only posted customer invoices and credit notes can be sent as UAE e-invoices."))
+        if not self.company_id._emirait_ready():
+            raise UserError(_("Add your EmiraIT API key in Settings > Invoicing first. Get one at %s", GET_KEY_URL))
+        if not self._emirait_is_b2b():
+            raise UserError(_("%s has no TRN or Peppol address. UAE e-invoices are sent to business customers.",
+                              self.commercial_partner_id.display_name))
+
+    def action_emirait_validate(self):
+        self.ensure_one()
+        self._emirait_check_sendable()
+        res = self.company_id._emirait_client().validate(self._emirait_payload())
+        message = _("The e-invoice is valid.") if res.ok else res.explain()
+        return self._emirait_notify(message, res.ok)
+
+    def action_emirait_send(self):
+        moves = self.filtered(lambda m: m.emirait_state not in ("submitted", "queued", "success", "received"))
+        for move in moves:
+            move._emirait_check_sendable()
+        for move in moves:
+            move._emirait_send()
+        if len(self) == 1:
+            return self._emirait_notify(self.emirait_message or "", self.emirait_state in ("submitted", "queued", "success"))
+        return self._emirait_notify(_("%s invoice(s) sent. Their status is updated every 15 minutes.", len(moves)), True)
+
+    def action_emirait_refresh(self):
+        for move in self.filtered(lambda m: m.emirait_uuid and m.emirait_state != "received"):
+            move._emirait_poll()
+        return True
+
+    def action_emirait_open_pdf(self):
+        self.ensure_one()
+        if not self.emirait_print_url:
+            raise UserError(_("The e-invoice PDF is available once the e-invoice is accepted."))
+        return {"type": "ir.actions.act_url", "url": self.emirait_print_url, "target": "new"}
+
+    def _emirait_notify(self, message, ok):
+        return {
+            "type": "ir.actions.client",
+            "tag": "display_notification",
+            "params": {
+                "title": _("UAE E-Invoicing"),
+                "message": message,
+                "type": "success" if ok else "danger",
+                "sticky": not ok,
+            },
+        }
+
+    # ------------------------------------------------------------------
+    # Sending and status
+    # ------------------------------------------------------------------
+
+    def _post(self, soft=True):
+        posted = super()._post(soft=soft)
+        for move in posted:
+            if move._emirait_is_outgoing() and move.company_id.emirait_auto_send and move.company_id._emirait_ready() \
+                    and move._emirait_is_b2b() and not move.emirait_state:
+                move.emirait_state = "to_send"
+        return posted
+
+    def _emirait_send(self):
+        self.ensure_one()
+        payload = self._emirait_payload()
+        database_uuid = self.env["ir.config_parameter"].sudo().get_param("database.uuid")
+        res = self.company_id._emirait_client().send(payload, idempotency_key(database_uuid, self.id, payload))
+
+        if res.ok and self.emirait_state in FINAL_STATUSES and res.data.get("uuid") == self.emirait_uuid:
+            pass  # A replay of a document that already has its final answer: nothing to change.
+        elif res.ok:
+            self.write({
+                "emirait_state": "submitted" if res.code == "SUBMITTED" else "queued",
+                "emirait_uuid": res.data.get("uuid") or res.data.get("queue_id"),
+                "emirait_message": res.message,
+                "emirait_sent_at": fields.Datetime.now(),
+            })
+            self.message_post(body=_("Sent as a UAE e-invoice (%s).", self.emirait_uuid))
+        elif res.code == "DUPLICATE_INVOICE" and (res.data.get("existing") or {}).get("uuid"):
+            self.write({
+                "emirait_state": "submitted",
+                "emirait_uuid": res.data["existing"]["uuid"],
+                "emirait_message": res.message,
+                "emirait_sent_at": self.emirait_sent_at or fields.Datetime.now(),
+            })
+        elif res.retryable:
+            # Left for the next cron run.
+            self.write({"emirait_state": "to_send", "emirait_message": res.explain()})
+        elif res.status in (400, 409, 422):
+            self.write({"emirait_state": "rejected", "emirait_message": res.explain()})
+            self.message_post(body=_("The UAE e-invoice was not accepted: %s", res.explain()))
+        else:
+            # Account problems (key, plan, TRN): nothing was sent; fix the account and send again.
+            self.write({"emirait_state": False, "emirait_message": res.explain()})
+        return res
+
+    def _emirait_poll(self):
+        self.ensure_one()
+        res = self.company_id._emirait_client().status(self.emirait_uuid)
+        if not res.ok:
+            if res.status == 404 and self.emirait_state == "queued":
+                return res  # Not replayed yet.
+            if not res.retryable:
+                self.emirait_message = res.explain()
+            return res
+
+        data = res.data
+        values = {}
+        if data.get("uuid") and data["uuid"] != self.emirait_uuid:
+            values["emirait_uuid"] = data["uuid"]  # A queued invoice got its network id.
+        # The links come as soon as there are any: the compliance record often before the final status.
+        for field, key in (("emirait_print_url", "print_url"), ("emirait_compliance_url", "compliance_url")):
+            if data.get(key) and data[key] != self[field]:
+                values[field] = data[key]
+        status = data.get("status")
+        if status in FINAL_STATUSES:
+            values.update({
+                "emirait_state": status,
+                "emirait_message": data.get("error_message") or (_("Accepted.") if status == "success" else status),
+            })
+        elif status == "submitted" and self.emirait_state == "queued":
+            values["emirait_state"] = "submitted"
+        elif self.emirait_sent_at and self.emirait_sent_at < fields.Datetime.now() - timedelta(days=POLL_DAYS):
+            values["emirait_state"] = "unknown"
+        if values:
+            self.write(values)
+            if values.get("emirait_state") in FINAL_STATUSES:
+                self.message_post(body=_("UAE e-invoice status: %(status)s. %(message)s",
+                                         status=dict(self._fields["emirait_state"].selection)[status],
+                                         message=self.emirait_message or ""))
+        return res
+
+    @api.model
+    def _cron_emirait_process(self, limit=100):
+        """Sends invoices waiting to be sent, then asks for the status of the ones on their way."""
+        Move = self.sudo()
+        for move in Move.search([("emirait_state", "=", "to_send")], limit=limit):
+            if move.company_id._emirait_ready():
+                try:
+                    move._emirait_send()
+                except Exception:  # One bad invoice must not stop the others.
+                    _logger.exception("EmiraIT: sending %s failed", move.name)
+        for move in Move.search([("emirait_state", "in", ("submitted", "queued")), ("emirait_uuid", "!=", False)], limit=limit):
+            if move.company_id._emirait_ready():
+                try:
+                    move._emirait_poll()
+                except Exception:
+                    _logger.exception("EmiraIT: status of %s failed", move.name)
+
+    # ------------------------------------------------------------------
+    # Received e-invoices become draft vendor bills
+    # ------------------------------------------------------------------
+
+    @api.model
+    def _cron_emirait_receive(self):
+        for company in self.env["res.company"].sudo().search([]):
+            trn = trn_of(company.vat)
+            if not company._emirait_ready() or not trn:
+                continue
+            client = company._emirait_client()
+            res = client.received_list()
+            if not res.ok:
+                continue
+            items = [i for i in res.data.get("items") or [] if i.get("uuid") and i.get("trn") == trn]
+            known = set(self.sudo().search([
+                ("company_id", "=", company.id),
+                ("emirait_uuid", "in", [i["uuid"] for i in items]),
+                ("move_type", "in", ("in_invoice", "in_refund")),
+            ]).mapped("emirait_uuid"))
+            for item in items:
+                if item["uuid"] in known:
+                    continue
+                try:
+                    with self.env.cr.savepoint():
+                        self._emirait_import_received(company, client, item["uuid"])
+                except Exception:
+                    _logger.exception("EmiraIT: importing received e-invoice %s failed", item["uuid"])
+
+    @api.model
+    def _emirait_import_received(self, company, client, uuid):
+        res = client.received(uuid)
+        payload = res.data.get("requestPayload") if res.ok else None
+        if not isinstance(payload, dict):
+            return self.browse()
+
+        invoice = payload.get("Invoice") or {}
+        supplier = payload.get("AccountingSupplierParty") or {}
+        move_type = "in_refund" if str(invoice.get("InvoiceTypeCode") or "") in CREDIT_TYPE_CODES else "in_invoice"
+        Move = self.sudo().with_company(company).with_context(default_move_type=move_type)
+
+        values = {
+            "move_type": move_type,
+            "company_id": company.id,
+            "partner_id": self._emirait_supplier(company, supplier).id,
+            "ref": invoice.get("InvoiceNumber"),
+            "invoice_date": invoice.get("IssueDate"),
+            "emirait_uuid": uuid,
+            "emirait_state": "received",
+            "emirait_message": _("Received as a UAE e-invoice."),
+            "invoice_line_ids": [(0, 0, line) for line in self._emirait_received_lines(company, payload)],
+        }
+        currency = self.env["res.currency"].search([("name", "=", invoice.get("DocumentCurrencyCode") or "AED")], limit=1)
+        if currency:
+            values["currency_id"] = currency.id
+        bill = Move.create(values)
+
+        self.env["ir.attachment"].sudo().create({
+            "name": "e-invoice-%s.json" % uuid,
+            "res_model": "account.move",
+            "res_id": bill.id,
+            "mimetype": "application/json",
+            "raw": json.dumps(res.data, indent=2, ensure_ascii=False).encode("utf-8"),
+        })
+        bill.message_post(body=_("Created from UAE e-invoice %(number)s of %(supplier)s.",
+                                 number=invoice.get("InvoiceNumber") or uuid, supplier=bill.partner_id.display_name))
+        return bill
+
+    @api.model
+    def _emirait_supplier(self, company, supplier):
+        trn = trn_of(str(supplier.get("PartyTaxCompanyID") or ""))
+        Partner = self.env["res.partner"].sudo().with_company(company)
+        if trn:
+            for partner in Partner.search([("vat", "ilike", trn[-6:])], limit=20):
+                if trn_of(partner.vat) == trn:
+                    return partner.commercial_partner_id
+        legal = supplier.get("PartyLegalEntity") or {}
+        address = supplier.get("PostalAddress") or {}
+        return Partner.create({
+            "name": supplier.get("PartyName") or legal.get("RegistrationName") or trn or _("E-invoice supplier"),
+            "is_company": True,
+            "vat": trn,
+            "street": address.get("StreetName"),
+            "city": address.get("CityName"),
+            "country_id": self.env.ref("base.ae").id,
+        })
+
+    @api.model
+    def _emirait_received_lines(self, company, payload):
+        """Bill lines from a received e-invoice: its lines, then its document-level allowances and charges."""
+        lines = []
+        for line in payload.get("InvoiceLine") or payload.get("CreditNoteLine") or []:
+            item = line.get("Item") or {}
+            category, percent = self._emirait_received_category(item)
+            quantity = float(line.get("InvoicedQuantity") or line.get("CreditedQuantity") or 1) or 1
+            net = line.get("LineExtensionAmount")
+            price = float(net) / quantity if net not in (None, "") else float((line.get("Price") or {}).get("PriceAmount") or 0)
+            lines.append({
+                "name": item.get("Name") or item.get("Description") or "/",
+                "quantity": quantity,
+                "price_unit": price,
+                "tax_ids": [(6, 0, self._emirait_purchase_tax(company, category, percent).ids)],
+            })
+        # A discount or charge on the whole document (a PINT AE allowance or charge) becomes a line of its own.
+        for key, sign, default in (("TotalAllowance", -1, _("Discount")), ("TotalCharge", 1, _("Charge"))):
+            for entry in payload.get(key) or []:
+                amount = float(entry.get("AmountValue") or entry.get("Amount") or 0)
+                if not amount:
+                    continue
+                category, percent = self._emirait_received_category(entry)
+                lines.append({
+                    "name": entry.get("AllowanceReason") or entry.get("ChargeReason") or default,
+                    "quantity": 1,
+                    "price_unit": sign * amount,
+                    "tax_ids": [(6, 0, self._emirait_purchase_tax(company, category, percent).ids)],
+                })
+        return lines
+
+    @api.model
+    def _emirait_received_category(self, node):
+        """(category, rate) of a received line or allowance: flat on it, or in a ClassifiedTaxCategory / TaxCategory."""
+        nested = node.get("ClassifiedTaxCategory") or node.get("TaxCategory")
+        if isinstance(nested, list):
+            nested = nested[0] if nested else None
+        source = nested if isinstance(nested, dict) else node
+        category = str(source.get("TaxCategoryID") or source.get("ID") or "").upper() or None
+        try:
+            percent = float(source.get("TaxCategoryPercent") or source.get("Percent") or 0)
+        except (TypeError, ValueError):
+            percent = 0.0
+        return category or ("S" if percent else "Z"), percent
+
+    @api.model
+    def _emirait_purchase_tax(self, company, category, percent):
+        """The company's purchase tax for a UAE category and rate: one mapped to the category first, then by name
+        (exempt or not), never a reverse-charge tax when a plain one exists."""
+        taxes = self.env["account.tax"].sudo().search([
+            ("company_id", "=", company.id),
+            ("type_tax_use", "=", "purchase"),
+            ("amount_type", "=", "percent"),
+            ("amount", "=", percent),
+        ])
+        if not taxes:
+            return taxes
+
+        def rank(tax):
+            score = 0
+            if tax.emirait_category == category:
+                score += 8
+            elif tax.emirait_category:
+                score -= 8
+            # price_include is computed in recent versions, so it is checked here rather than searched.
+            if not tax.price_include:
+                score += 1
+            reverse_charge = any(r.factor_percent < 0 for r in tax.invoice_repartition_line_ids)
+            if not reverse_charge:
+                score += 4
+            if category in ("E", "Z"):
+                says_exempt = "exempt" in ("%s %s" % (tax.name, tax.tax_group_id.name)).lower()
+                if says_exempt == (category == "E"):
+                    score += 2
+            return (-score, tax.sequence, tax.id)
+
+        return taxes.sorted(rank)[:1]

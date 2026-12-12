@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_move_form_emirait" model="ir.ui.view">
+        <field name="name">account.move.form.emirait</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_move_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_emirait_send" type="object" string="Send UAE e-invoice" class="oe_highlight"
+                        invisible="state != 'posted' or move_type not in ('out_invoice', 'out_refund') or emirait_state in ('submitted', 'queued', 'success')"/>
+                <button name="action_emirait_validate" type="object" string="Check e-invoice"
+                        invisible="state != 'posted' or move_type not in ('out_invoice', 'out_refund') or emirait_state in ('submitted', 'queued', 'success')"/>
+                <button name="action_emirait_refresh" type="object" string="Refresh e-invoice status"
+                        invisible="emirait_state not in ('submitted', 'queued')"/>
+                <button name="action_emirait_open_pdf" type="object" string="E-invoice PDF"
+                        invisible="not emirait_print_url"/>
+            </xpath>
+            <xpath expr="//field[@name='delivery_date']" position="after">
+                <field name="emirait_credit_reason" invisible="move_type != 'out_refund'"
+                       readonly="emirait_state in ('submitted', 'queued', 'success')"/>
+            </xpath>
+            <xpath expr="//notebook" position="inside">
+                <page string="UAE E-Invoice" name="emirait_einvoice"
+                      invisible="move_type not in ('out_invoice', 'out_refund', 'in_invoice', 'in_refund') or (not emirait_state and state != 'posted')">
+                    <group>
+                        <group>
+                            <field name="emirait_state" widget="badge"
+                                   decoration-success="emirait_state == 'success'"
+                                   decoration-info="emirait_state in ('submitted', 'queued', 'to_send', 'received')"
+                                   decoration-danger="emirait_state in ('failed', 'rejected', 'error')"
+                                   decoration-warning="emirait_state == 'unknown'"/>
+                            <field name="emirait_uuid"/>
+                            <field name="emirait_sent_at"/>
+                        </group>
+                        <group>
+                            <field name="emirait_print_url" widget="url" invisible="not emirait_print_url"/>
+                            <field name="emirait_compliance_url" widget="url" invisible="not emirait_compliance_url"/>
+                        </group>
+                    </group>
+                    <field name="emirait_message" nolabel="1" invisible="not emirait_message"/>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_invoice_tree_emirait" model="ir.ui.view">
+        <field name="name">account.invoice.list.emirait</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_invoice_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='status_in_payment']" position="after">
+                <field name="emirait_state" optional="show" widget="badge"
+                       decoration-success="emirait_state == 'success'"
+                       decoration-info="emirait_state in ('submitted', 'queued', 'to_send', 'received')"
+                       decoration-danger="emirait_state in ('failed', 'rejected', 'error')"
+                       decoration-warning="emirait_state == 'unknown'"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_account_invoice_filter_emirait" model="ir.ui.view">
+        <field name="name">account.move.search.emirait</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_account_invoice_filter"/>
+        <field name="arch" type="xml">
+            <xpath expr="//search" position="inside">
+                <separator/>
+                <filter name="emirait_attention" string="E-invoice needs attention"
+                        domain="[('emirait_state', 'in', ('failed', 'rejected', 'error', 'unknown'))]"/>
+                <filter name="emirait_pending" string="E-invoice on its way"
+                        domain="[('emirait_state', 'in', ('to_send', 'queued', 'submitted'))]"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

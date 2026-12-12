@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="res_config_settings_view_form_emirait" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.emirait</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="account.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//app[@name='account']" position="inside">
+                <block title="UAE E-Invoicing (EmiraIT)" name="emirait_einvoice_block">
+                    <setting string="EmiraIT API key" company_dependent="1"
+                             help="Sends invoices and credit notes as UAE e-invoices (PINT AE) and imports the e-invoices you receive.">
+                        <field name="emirait_api_key" password="True" placeholder="eim_test_… or eim_live_…"/>
+                        <div class="mt8">
+                            <button name="action_emirait_test_connection" type="object" string="Test connection" class="btn-link" icon="oi-arrow-right"/>
+                            <button name="action_emirait_register_trn" type="object" string="Register company TRN" class="btn-link" icon="oi-arrow-right"/>
+                        </div>
+                        <div class="mt8" invisible="emirait_api_key">
+                            <a href="https://www.emirait.com/e-invoicing/integration-request?utm_source=odoo-module&amp;utm_medium=erp-module&amp;utm_campaign=api-key"
+                               target="_blank" role="button" class="btn btn-primary">Get an API key</a>
+                            <span class="text-muted ms-2">A sandbox to test, then a plan to go live.</span>
+                        </div>
+                    </setting>
+                    <setting string="Send automatically" company_dependent="1"
+                             help="Send posted customer invoices and credit notes to business customers (with a TRN or Peppol address) without clicking Send.">
+                        <field name="emirait_auto_send"/>
+                    </setting>
+                </block>
+            </xpath>
+        </field>
+    </record>
+</odoo>
