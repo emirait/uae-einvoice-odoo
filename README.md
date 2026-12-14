@@ -30,11 +30,16 @@ into Odoo as draft vendor bills.
 The UAE rules (the 10-digit Peppol address, emirate codes, tax subtotals, rounding) are applied by the EmiraIT API,
 so they stay current without updating this module.
 
+## Try it
+
+A live demo with sample data is at **[odoo.emirait-app.com](https://odoo.emirait-app.com)**. The user name, password and
+test steps are on its login page. It uses the sandbox and is reset every night.
+
 ## Install
 
 1. Download the [latest release](../../releases/latest) and unzip `emirait_uae_einvoice` into your addons path. Or
    clone this repository, branch `18.0`.
-2. Restart Odoo, update the apps list and install **UAE E-Invoicing (PINT AE) by EmiraIT**.
+2. Restart Odoo, update the apps list and install **UAE E-Invoicing (PINT AE)**.
 3. In *Settings > Invoicing > UAE E-Invoicing (EmiraIT)*, paste your API key and click **Test connection**.
 4. Make sure the company's **Tax ID** is its 15-digit TRN and that its street, city and **State** (the emirate) are
    filled in. Then click **Register company TRN**.

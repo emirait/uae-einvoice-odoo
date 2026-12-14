@@ -33,9 +33,12 @@
                             <field name="emirait_sent_at"/>
                         </group>
                         <group>
-                            <field name="emirait_print_url" widget="url" text="Open the PDF" invisible="not emirait_print_url"/>
-                            <field name="emirait_compliance_url" widget="url" text="Open the compliance record"
-                                   invisible="not emirait_compliance_url"/>
+                            <field name="emirait_print_url" invisible="1"/>
+                            <field name="emirait_compliance_url" invisible="1"/>
+                            <button name="action_emirait_open_pdf" type="object" string="Open the PDF" class="btn-link ps-0"
+                                    icon="fa-file-pdf-o" colspan="2" invisible="not emirait_print_url"/>
+                            <button name="action_emirait_open_compliance" type="object" string="Open the compliance record"
+                                    class="btn-link ps-0" icon="fa-check-circle-o" colspan="2" invisible="not emirait_compliance_url"/>
                         </group>
                     </group>
                     <field name="emirait_message" nolabel="1" invisible="not emirait_message"/>

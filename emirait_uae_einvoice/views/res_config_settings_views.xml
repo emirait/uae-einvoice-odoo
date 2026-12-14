@@ -14,6 +14,11 @@
                             <button name="action_emirait_test_connection" type="object" string="Test connection" class="btn-link" icon="oi-arrow-right"/>
                             <button name="action_emirait_register_trn" type="object" string="Register company TRN" class="btn-link" icon="oi-arrow-right"/>
                         </div>
+                        <div class="mt8 text-muted">
+                            When you check or send an e-invoice, its data (your company, the customer, the lines, VAT and
+                            totals) goes to the EmiraIT e-invoicing service.
+                            <a href="https://www.emirait.com/privacy-policy" target="_blank">Privacy policy</a>
+                        </div>
                         <div class="mt8" invisible="emirait_api_key">
                             <a href="https://www.emirait.com/e-invoicing/integration-request?utm_source=odoo-module&amp;utm_medium=erp-module&amp;utm_campaign=api-key"
                                target="_blank" role="button" class="btn btn-primary">Get an API key</a>

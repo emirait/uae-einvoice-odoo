@@ -1,5 +1,13 @@
 # Changelog
 
+## 18.0.1.1.0
+
+- The PDF and compliance links are asked for again each time they are opened, because they expire.
+- An invoice that EmiraIT is still processing is retried, not marked rejected.
+- A 15-digit tax ID is read as a UAE TRN only when it starts with 1, so a Saudi VAT number no longer is.
+- The settings say which data goes to the EmiraIT service, with a link to the privacy policy.
+- The module is now called "UAE E-Invoicing (PINT AE)" and links to a live demo.
+
 ## 18.0.1.0.1
 
 - The e-invoice PDF and compliance links show as "Open the PDF" and "Open the compliance record".

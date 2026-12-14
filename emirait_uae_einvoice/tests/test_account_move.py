@@ -181,6 +181,16 @@ class TestEmiraitInvoice(AccountTestInvoicingCommon):
         self.assertFalse(invoice.emirait_state)
         self.assertIn("sandbox", invoice.emirait_message)
 
+    def test_the_pdf_link_is_asked_for_again_when_opened(self):
+        invoice = self._invoice()
+        invoice.write({"emirait_state": "success", "emirait_uuid": "u-5", "emirait_print_url": "https://pdf.test/old"})
+        fresh = self._answer(200, "OK", {"status": "success", "print_url": "https://pdf.test/new"})
+        with patch.object(EmiraitClient, "request", lambda *a, **k: fresh):
+            self.assertEqual(invoice.action_emirait_open_pdf()["url"], "https://pdf.test/new")
+        down = self._answer(503, "MAINTENANCE")
+        with patch.object(EmiraitClient, "request", lambda *a, **k: down):
+            self.assertEqual(invoice.action_emirait_open_pdf()["url"], "https://pdf.test/new")
+
     def test_an_invoice_with_no_final_answer_stops_being_polled(self):
         invoice = self._invoice()
         invoice.write({"emirait_state": "submitted", "emirait_uuid": "u-9",

@@ -43,6 +43,7 @@ class TestHelpers(unittest.TestCase):
     def test_trn_of_reads_a_typed_tax_id(self):
         self.assertEqual(api.trn_of("AE 100-123-456-700-003"), "100123456700003")
         self.assertIsNone(api.trn_of("1234"))
+        self.assertIsNone(api.trn_of("310122393500003"))  # a Saudi VAT number
         self.assertIsNone(api.trn_of(None))
 
     def test_idempotency_key_changes_only_with_the_content(self):
@@ -105,6 +106,9 @@ class TestClient(unittest.TestCase):
 
         busy = api.EmiraitClient("eim_test_x", session=FakeSession(FakeResponse(503, {"ok": False, "code": "MAINTENANCE"}))).account()
         self.assertTrue(busy.retryable)
+
+        working = api.EmiraitClient("eim_test_x", session=FakeSession(FakeResponse(409, {"ok": False, "code": "IN_PROGRESS"}))).account()
+        self.assertTrue(working.retryable)
 
         html = api.EmiraitClient("eim_test_x", session=FakeSession(FakeResponse(502, ValueError("not json")))).account()
         self.assertEqual(html.code, "BAD_RESPONSE")

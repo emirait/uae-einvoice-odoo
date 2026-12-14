@@ -218,10 +218,24 @@ class AccountMove(models.Model):
         return True
 
     def action_emirait_open_pdf(self):
+        return self._emirait_open_link("emirait_print_url", _("The e-invoice PDF is available once the e-invoice is accepted."))
+
+    def action_emirait_open_compliance(self):
+        return self._emirait_open_link("emirait_compliance_url", _("The compliance record is not available yet."))
+
+    def _emirait_open_link(self, field, missing):
+        """Opens a link of the e-invoice. Links expire, so they are asked for again each time."""
         self.ensure_one()
-        if not self.emirait_print_url:
-            raise UserError(_("The e-invoice PDF is available once the e-invoice is accepted."))
-        return {"type": "ir.actions.act_url", "url": self.emirait_print_url, "target": "new"}
+        self.check_access("read")
+        move = self.sudo()
+        if move.emirait_uuid and move.company_id._emirait_ready():
+            data = move.company_id._emirait_client().status(move.emirait_uuid).data
+            for name, key in (("emirait_print_url", "print_url"), ("emirait_compliance_url", "compliance_url")):
+                if data.get(key) and data[key] != move[name]:
+                    move[name] = data[key]
+        if not move[field]:
+            raise UserError(missing)
+        return {"type": "ir.actions.act_url", "url": move[field], "target": "new"}
 
     def _emirait_notify(self, message, ok):
         return {

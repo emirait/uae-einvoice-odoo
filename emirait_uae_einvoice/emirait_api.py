@@ -19,7 +19,7 @@ import re
 import requests
 
 BASE_URL = "https://einvoice-api.emirait-app.com"
-MODULE_VERSION = "1.0.0"
+MODULE_VERSION = "1.1.0"
 TIMEOUT = 30
 
 GET_KEY_URL = ("https://www.emirait.com/e-invoicing/integration-request"
@@ -29,7 +29,7 @@ GET_KEY_URL = ("https://www.emirait.com/e-invoicing/integration-request"
 FINAL_STATUSES = ("success", "failed", "rejected", "error")
 
 # Answers that mean "try again later": the invoice is left for the next cron run.
-RETRYABLE_CODES = ("NETWORK_ERROR", "RATE_LIMITED", "UPSTREAM_RATE_LIMITED", "UPSTREAM_UNAVAILABLE", "MAINTENANCE")
+RETRYABLE_CODES = ("NETWORK_ERROR", "IN_PROGRESS", "RATE_LIMITED", "UPSTREAM_RATE_LIMITED", "UPSTREAM_UNAVAILABLE", "MAINTENANCE")
 
 _PLAIN_MESSAGES = {
     "UNAUTHENTICATED": "The EmiraIT API key is not valid. Check it in Settings, or get one from EmiraIT.",
@@ -166,9 +166,10 @@ CREDIT_REASONS = [
 DEFAULT_CREDIT_REASON = "DL8.61.1.C"
 
 def trn_of(value):
-    """The 15-digit TRN in a tax id as people type it ("AE 100-123-456-700-003"), or None."""
+    """The 15-digit TRN in a tax id as people type it ("AE 100-123-456-700-003"), or None. UAE TRNs start with 1: a
+    Saudi VAT number has 15 digits too, but starts and ends with 3."""
     digits = re.sub(r"\D", "", value or "")
-    return digits if len(digits) == 15 else None
+    return digits if len(digits) == 15 and digits[0] == "1" else None
 
 
 def idempotency_key(database_uuid, record_id, invoice):
