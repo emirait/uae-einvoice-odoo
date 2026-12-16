@@ -1,7 +1,9 @@
 # Changelog
 
-## 18.0.1.1.1
+## 17.0.1.1.1
 
+- First version for Odoo 17, with the features of 18.0.1.1.1.
+- A customer's Peppol address under the UAE scheme (0235) is sent as the 10-digit TIN, also when Odoo holds the whole TRN.
 - The store summary lists the usual ways of searching for UAE e-invoicing (UAE e invoice, UAE einvoicing, UAE Peppol, UAE tax invoice and others), so the module is found by them.
 
 ## 18.0.1.1.0

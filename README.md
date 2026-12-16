@@ -9,7 +9,7 @@ into Odoo as draft vendor bills.
 
 | | |
 |---|---|
-| Odoo | 18.0 (this branch): Community and Enterprise, self-hosted or Odoo.sh |
+| Odoo | 17.0 (this branch): Community and Enterprise, self-hosted or Odoo.sh. Branches 16.0, 18.0, 19.0 hold the other versions. |
 | Module | `emirait_uae_einvoice` |
 | License | LGPL-3 |
 | Needs | An EmiraIT API key: **[get one here](https://www.emirait.com/e-invoicing/integration-request?utm_source=github&utm_medium=readme&utm_campaign=api-key)** (a sandbox to test, then a plan to go live) |
@@ -38,7 +38,7 @@ test steps are on its login page. It uses the sandbox and is reset every night.
 ## Install
 
 1. Download the [latest release](../../releases/latest) and unzip `emirait_uae_einvoice` into your addons path. Or
-   clone this repository, branch `18.0`.
+   clone this repository, branch `17.0`.
 2. Restart Odoo, update the apps list and install **UAE E-Invoicing (PINT AE)**.
 3. In *Settings > Invoicing > UAE E-Invoicing (EmiraIT)*, paste your API key and click **Test connection**.
 4. Make sure the company's **Tax ID** is its 15-digit TRN and that its street, city and **State** (the emirate) are
