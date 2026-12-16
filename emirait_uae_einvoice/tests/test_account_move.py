@@ -106,7 +106,8 @@ class TestEmiraitInvoice(AccountTestInvoicingCommon):
         self.assertEqual(payload["buyer"]["trn"], BUYER_TRN)
         self.assertEqual(payload["buyer"]["address"]["emirate"], "Abu Dhabi")
         self.assertEqual(payload["buyer"]["address"]["country"], "AE")
-        # Odoo 18 derives the Peppol address from the TRN itself; when it does, it is the 10-digit TIN under 0235.
+        # Odoo derives the Peppol address from the TRN; it is sent as the 10-digit TIN under 0235, even when Odoo
+        # filled in the whole TRN.
         self.assertIn(payload["buyer"].get("endpoint"), (None, "0235:1009876543"))
 
         chair, installation = payload["lines"]
