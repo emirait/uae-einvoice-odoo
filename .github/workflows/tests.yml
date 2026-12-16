@@ -1,0 +1,53 @@
+# Installs the module in the official Odoo image of this branch and runs its tests.
+name: tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  ODOO_IMAGE: odoo:18.0
+  INSTALL: emirait_uae_einvoice
+  ODOO_TESTS: 7
+
+jobs:
+  odoo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      db:
+        image: postgres:15
+        env:
+          POSTGRES_USER: odoo
+          POSTGRES_PASSWORD: odoo
+          POSTGRES_DB: postgres
+        options: >-
+          --health-cmd "pg_isready -U odoo" --health-interval 5s --health-timeout 5s --health-retries 20
+        ports:
+          - 5432:5432
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: API client tests (no Odoo)
+        run: |
+          python3 -m pip install --quiet requests
+          python3 -m unittest discover -s emirait_uae_einvoice/tests -p "test_emirait_api.py" -v
+
+      - name: Install the module and run the Odoo tests
+        run: |
+          set -o pipefail
+          docker run --rm --network host -v "$GITHUB_WORKSPACE:/mnt/extra-addons:ro" "$ODOO_IMAGE" \
+            odoo --db_host 127.0.0.1 --db_port 5432 --db_user odoo --db_password odoo -d test_db \
+                 --addons-path /mnt/extra-addons --without-demo all \
+                 -i "$INSTALL" --test-tags /emirait_uae_einvoice --stop-after-init --log-level test \
+            2>&1 | tee odoo.log
+
+      - name: Check the test results
+        if: always()
+        run: |
+          ran=$(grep -cE "Starting TestEmiraitInvoice\.test_" odoo.log || true)
+          echo "Odoo tests run: $ran (expected $ODOO_TESTS)"
+          grep -E "(ERROR|CRITICAL|FAIL)" odoo.log | grep -v "emirait_uae_einvoice.models.account_move: EmiraIT:" || true
+          test "$ran" -ge "$ODOO_TESTS"
+          ! grep -qE " (ERROR|CRITICAL) test_db " odoo.log
