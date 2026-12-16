@@ -5,31 +5,50 @@
         <field name="model">res.config.settings</field>
         <field name="inherit_id" ref="account.res_config_settings_view_form"/>
         <field name="arch" type="xml">
-            <xpath expr="//app[@name='account']" position="inside">
-                <block title="UAE E-Invoicing (EmiraIT)" name="emirait_einvoice_block">
-                    <setting string="EmiraIT API key" company_dependent="1"
-                             help="Sends invoices and credit notes as UAE e-invoices (PINT AE) and imports the e-invoices you receive.">
-                        <field name="emirait_api_key" password="True" placeholder="eim_test_… or eim_live_…"/>
-                        <div class="mt8">
-                            <button name="action_emirait_test_connection" type="object" string="Test connection" class="btn-link" icon="oi-arrow-right"/>
-                            <button name="action_emirait_register_trn" type="object" string="Register company TRN" class="btn-link" icon="oi-arrow-right"/>
+            <xpath expr="//div[@id='invoicing_settings']" position="after">
+                <h2>UAE E-Invoicing (EmiraIT)</h2>
+                <div class="row mt16 o_settings_container" id="emirait_einvoice_settings">
+                    <div class="col-12 col-lg-6 o_setting_box" id="emirait_api_key_setting">
+                        <div class="o_setting_right_pane">
+                            <span class="o_form_label">EmiraIT API key</span>
+                            <span class="fa fa-lg fa-building-o" title="Values set here are company-specific." groups="base.group_multi_company"/>
+                            <div class="text-muted">
+                                Sends invoices and credit notes as UAE e-invoices (PINT AE) and imports the e-invoices you receive.
+                            </div>
+                            <div class="content-group">
+                                <div class="mt16">
+                                    <field name="emirait_api_key" password="True" placeholder="eim_test_… or eim_live_…"/>
+                                </div>
+                                <div class="mt8">
+                                    <button name="action_emirait_test_connection" type="object" string="Test connection" class="btn-link" icon="fa-arrow-right"/>
+                                    <button name="action_emirait_register_trn" type="object" string="Register company TRN" class="btn-link" icon="fa-arrow-right"/>
+                                </div>
+                                <div class="mt8 text-muted">
+                                    When you check or send an e-invoice, its data (your company, the customer, the lines, VAT and
+                                    totals) goes to the EmiraIT e-invoicing service.
+                                    <a href="https://www.emirait.com/privacy-policy" target="_blank">Privacy policy</a>
+                                </div>
+                                <div class="mt8" attrs="{'invisible': [('emirait_api_key', '!=', False)]}">
+                                    <a href="https://www.emirait.com/e-invoicing/integration-request?utm_source=odoo-module&amp;utm_medium=erp-module&amp;utm_campaign=api-key"
+                                       target="_blank" role="button" class="btn btn-primary">Get an API key</a>
+                                    <span class="text-muted ms-2">A sandbox to test, then a plan to go live.</span>
+                                </div>
+                            </div>
                         </div>
-                        <div class="mt8 text-muted">
-                            When you check or send an e-invoice, its data (your company, the customer, the lines, VAT and
-                            totals) goes to the EmiraIT e-invoicing service.
-                            <a href="https://www.emirait.com/privacy-policy" target="_blank">Privacy policy</a>
+                    </div>
+                    <div class="col-12 col-lg-6 o_setting_box" id="emirait_auto_send_setting">
+                        <div class="o_setting_left_pane">
+                            <field name="emirait_auto_send"/>
                         </div>
-                        <div class="mt8" invisible="emirait_api_key">
-                            <a href="https://www.emirait.com/e-invoicing/integration-request?utm_source=odoo-module&amp;utm_medium=erp-module&amp;utm_campaign=api-key"
-                               target="_blank" role="button" class="btn btn-primary">Get an API key</a>
-                            <span class="text-muted ms-2">A sandbox to test, then a plan to go live.</span>
+                        <div class="o_setting_right_pane">
+                            <label for="emirait_auto_send" string="Send automatically"/>
+                            <span class="fa fa-lg fa-building-o" title="Values set here are company-specific." groups="base.group_multi_company"/>
+                            <div class="text-muted">
+                                Send posted customer invoices and credit notes to business customers (with a TRN or Peppol address) without clicking Send.
+                            </div>
                         </div>
-                    </setting>
-                    <setting string="Send automatically" company_dependent="1"
-                             help="Send posted customer invoices and credit notes to business customers (with a TRN or Peppol address) without clicking Send.">
-                        <field name="emirait_auto_send"/>
-                    </setting>
-                </block>
+                    </div>
+                </div>
             </xpath>
         </field>
     </record>

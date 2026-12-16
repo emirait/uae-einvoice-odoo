@@ -7,21 +7,21 @@
         <field name="arch" type="xml">
             <xpath expr="//header" position="inside">
                 <button name="action_emirait_send" type="object" string="Send UAE e-invoice" class="oe_highlight"
-                        invisible="state != 'posted' or move_type not in ('out_invoice', 'out_refund') or emirait_state in ('submitted', 'queued', 'success')"/>
+                        attrs="{'invisible': ['|', '|', ('state', '!=', 'posted'), ('move_type', 'not in', ('out_invoice', 'out_refund')), ('emirait_state', 'in', ('submitted', 'queued', 'success'))]}"/>
                 <button name="action_emirait_validate" type="object" string="Check e-invoice"
-                        invisible="state != 'posted' or move_type not in ('out_invoice', 'out_refund') or emirait_state in ('submitted', 'queued', 'success')"/>
+                        attrs="{'invisible': ['|', '|', ('state', '!=', 'posted'), ('move_type', 'not in', ('out_invoice', 'out_refund')), ('emirait_state', 'in', ('submitted', 'queued', 'success'))]}"/>
                 <button name="action_emirait_refresh" type="object" string="Refresh e-invoice status"
-                        invisible="emirait_state not in ('submitted', 'queued')"/>
+                        attrs="{'invisible': [('emirait_state', 'not in', ('submitted', 'queued'))]}"/>
                 <button name="action_emirait_open_pdf" type="object" string="E-invoice PDF"
-                        invisible="not emirait_print_url"/>
+                        attrs="{'invisible': [('emirait_print_url', '=', False)]}"/>
             </xpath>
-            <xpath expr="//field[@name='delivery_date']" position="after">
-                <field name="emirait_credit_reason" invisible="move_type != 'out_refund'"
-                       readonly="emirait_state in ('submitted', 'queued', 'success')"/>
+            <xpath expr="//field[@name='payment_reference']" position="after">
+                <field name="emirait_credit_reason"
+                       attrs="{'invisible': [('move_type', '!=', 'out_refund')], 'readonly': [('emirait_state', 'in', ('submitted', 'queued', 'success'))]}"/>
             </xpath>
             <xpath expr="//notebook" position="inside">
                 <page string="UAE E-Invoice" name="emirait_einvoice"
-                      invisible="move_type not in ('out_invoice', 'out_refund', 'in_invoice', 'in_refund') or (not emirait_state and state != 'posted')">
+                      attrs="{'invisible': ['|', ('move_type', 'not in', ('out_invoice', 'out_refund', 'in_invoice', 'in_refund')), '&amp;', ('emirait_state', '=', False), ('state', '!=', 'posted')]}">
                     <group>
                         <group>
                             <field name="emirait_state" widget="badge"
@@ -36,12 +36,13 @@
                             <field name="emirait_print_url" invisible="1"/>
                             <field name="emirait_compliance_url" invisible="1"/>
                             <button name="action_emirait_open_pdf" type="object" string="Open the PDF" class="btn-link ps-0"
-                                    icon="fa-file-pdf-o" colspan="2" invisible="not emirait_print_url"/>
+                                    icon="fa-file-pdf-o" colspan="2" attrs="{'invisible': [('emirait_print_url', '=', False)]}"/>
                             <button name="action_emirait_open_compliance" type="object" string="Open the compliance record"
-                                    class="btn-link ps-0" icon="fa-check-circle-o" colspan="2" invisible="not emirait_compliance_url"/>
+                                    class="btn-link ps-0" icon="fa-check-circle-o" colspan="2"
+                                    attrs="{'invisible': [('emirait_compliance_url', '=', False)]}"/>
                         </group>
                     </group>
-                    <field name="emirait_message" nolabel="1" invisible="not emirait_message"/>
+                    <field name="emirait_message" nolabel="1" attrs="{'invisible': [('emirait_message', '=', False)]}"/>
                 </page>
             </xpath>
         </field>

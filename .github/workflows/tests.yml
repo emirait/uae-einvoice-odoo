@@ -7,8 +7,8 @@ on:
   workflow_dispatch:
 
 env:
-  ODOO_IMAGE: odoo:17.0
-  INSTALL: emirait_uae_einvoice
+  ODOO_IMAGE: odoo:16.0
+  INSTALL: emirait_uae_einvoice,l10n_generic_coa
   ODOO_TESTS: 7
 
 jobs:
