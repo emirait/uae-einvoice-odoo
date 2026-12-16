@@ -125,7 +125,7 @@ class TestEmiraitInvoice(AccountTestInvoicingCommon):
         reversal = self.env["account.move.reversal"].with_context(active_model="account.move", active_ids=invoice.ids).create({
             "reason": "Returned", "journal_id": invoice.journal_id.id, "date": fields.Date.from_string("2027-01-20"),
         })
-        credit = self.env["account.move"].browse(reversal.refund_moves()["res_id"])
+        credit = self.env["account.move"].browse(reversal.reverse_moves()["res_id"])
         credit.auto_post = "no"  # dated in the future in this test, which Odoo would otherwise post later
         credit.action_post()
         payload = credit._emirait_payload()
