@@ -70,7 +70,11 @@ class AccountMove(models.Model):
         """The customer's Peppol address as "scheme:id", when Odoo's Peppol fields are installed and filled."""
         partner = self.commercial_partner_id
         if "peppol_endpoint" in partner._fields and partner.peppol_endpoint and partner.peppol_eas:
-            return "%s:%s" % (partner.peppol_eas, partner.peppol_endpoint)
+            endpoint = partner.peppol_endpoint.replace(" ", "")
+            if partner.peppol_eas == "0235" and len(endpoint) == 15 and endpoint.isdigit():
+                # A UAE Peppol address is the 10-digit TIN, the start of the TRN. Some Odoo versions fill in the whole TRN.
+                endpoint = endpoint[:10]
+            return "%s:%s" % (partner.peppol_eas, endpoint)
         return None
 
     def _emirait_is_b2b(self):
