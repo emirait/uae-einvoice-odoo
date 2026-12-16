@@ -226,7 +226,8 @@ class AccountMove(models.Model):
     def _emirait_open_link(self, field, missing):
         """Opens a link of the e-invoice. Links expire, so they are asked for again each time."""
         self.ensure_one()
-        self.check_access("read")
+        self.check_access_rights("read")
+        self.check_access_rule("read")
         move = self.sudo()
         if move.emirait_uuid and move.company_id._emirait_ready():
             data = move.company_id._emirait_client().status(move.emirait_uuid).data
