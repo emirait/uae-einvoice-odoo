@@ -9,7 +9,7 @@ into Odoo as draft vendor bills.
 
 | | |
 |---|---|
-| Odoo | 18.0 (this branch): Community and Enterprise, self-hosted or Odoo.sh |
+| Odoo | 18.0 (this branch): Community and Enterprise, self-hosted or Odoo.sh. Branches 16.0, 17.0, 19.0 hold the other versions. |
 | Module | `emirait_uae_einvoice` |
 | License | LGPL-3 |
 | Needs | An EmiraIT API key: **[get one here](https://www.emirait.com/e-invoicing/integration-request?utm_source=github&utm_medium=readme&utm_campaign=api-key)** (a sandbox to test, then a plan to go live) |
