@@ -1,5 +1,9 @@
 # Changelog
 
+## 18.0.1.1.1
+
+- The store summary lists the usual ways of searching for UAE e-invoicing (UAE e invoice, UAE einvoicing, UAE Peppol, UAE tax invoice and others), so the module is found by them.
+
 ## 18.0.1.1.0
 
 - The PDF and compliance links are asked for again each time they are opened, because they expire.

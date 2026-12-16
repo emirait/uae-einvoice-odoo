@@ -1,9 +1,14 @@
 # Part of EmiraIT UAE E-Invoicing. See LICENSE file for full copyright and licensing details.
 {
     "name": "UAE E-Invoicing (PINT AE)",
-    "version": "18.0.1.1.0",
+    "version": "18.0.1.1.1",
     "summary": "Send customer invoices and credit notes as UAE e-invoices (Peppol PINT AE) and receive supplier "
-               "e-invoices as draft bills, through the EmiraIT e-invoicing API.",
+               "e-invoices as draft bills, through the EmiraIT e-invoicing API. "
+               "Keywords: UAE e-invoice integration, UAE e invoicing, UAE e invoice, UAE einvoicing, UAE einvoice, "
+               "UAE invoicing, UAE invoice, UAE tax invoice, UAE VAT invoice, UAE electronic invoice, "
+               "UAE electronic invoicing, UAE FTA e-invoicing, UAE Peppol, UAE PINT AE, PINT AE compliance, PINT-AE, "
+               "Peppol e-invoicing, e-invoicing UAE, e-invoice UAE, e invoicing UAE, einvoicing UAE, einvoice UAE, "
+               "Dubai e-invoicing, Abu Dhabi e-invoicing, United Arab Emirates e-invoicing, UAE e-invoicing mandate.",
     "description": "Sends posted customer invoices and credit notes as UAE e-invoices (Peppol PINT AE) through "
                    "the EmiraIT e-invoicing API, shows their status and PDF on each invoice, and imports received "
                    "e-invoices as draft vendor bills. The e-invoicing service is external: an EmiraIT account and API "
