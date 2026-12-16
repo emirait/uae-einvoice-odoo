@@ -236,7 +236,9 @@ class TestEmiraitInvoice(AccountTestInvoicingCommon):
         paper, rent, freight, discount = bills.invoice_line_ids
         self.assertEqual((paper.price_unit, paper.tax_ids), (50.0, self.purchase_vat5))
         self.assertEqual(rent.tax_ids, self.purchase_exempt)
-        self.assertEqual(freight.tax_ids, self.purchase_zero)
+        # A zero-rated line gets a plain 0% purchase tax: the test's own or, in Odoo 19, the chart's.
+        self.assertEqual((len(freight.tax_ids), freight.tax_ids.amount), (1, 0.0))
+        self.assertNotEqual(freight.tax_ids, self.purchase_exempt)
         self.assertEqual((discount.name, discount.price_unit, discount.tax_ids), ("Loyalty discount", -20.0, self.purchase_vat5))
         self.assertAlmostEqual(bills.amount_total, 1300 + 180 * 1.05)
         self.assertFalse(self.env["account.move"].search([("emirait_uuid", "=", "r-2")]))
