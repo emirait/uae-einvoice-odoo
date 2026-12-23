@@ -19,7 +19,7 @@ import re
 import requests
 
 BASE_URL = "https://einvoice-api.emirait-app.com"
-MODULE_VERSION = "1.1.0"
+MODULE_VERSION = "1.2.0"
 TIMEOUT = 30
 
 GET_KEY_URL = ("https://www.emirait.com/e-invoicing/integration-request"

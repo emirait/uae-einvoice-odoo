@@ -48,6 +48,20 @@
                             </div>
                         </div>
                     </div>
+                    <div class="col-12 col-lg-6 o_setting_box" id="emirait_receive_default_setting" groups="base.group_multi_company">
+                        <div class="o_setting_left_pane">
+                            <field name="emirait_receive_default"/>
+                        </div>
+                        <div class="o_setting_right_pane">
+                            <label for="emirait_receive_default" string="Receives the VAT group's e-invoices"/>
+                            <span class="fa fa-lg fa-building-o" title="Values set here are company-specific." groups="base.group_multi_company"/>
+                            <div class="text-muted">
+                                For companies that share one TRN (a UAE VAT group). A received e-invoice goes to the company
+                                it names, by trade licence number (Company Registry) or name. One that names none of them
+                                goes to this company. Set it on one company of the group.
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </xpath>
         </field>

@@ -1,6 +1,7 @@
 # Part of EmiraIT UAE E-Invoicing. See LICENSE file for full copyright and licensing details.
 import json
 import logging
+import re
 from datetime import timedelta
 
 from odoo import _, api, fields, models
@@ -22,6 +23,18 @@ _logger = logging.getLogger(__name__)
 # A sent document with no final answer after this long is marked "unknown" and no longer polled.
 POLL_DAYS = 7
 CREDIT_TYPE_CODES = ("381", "81", "261")
+
+# Words of a legal form, left out when a company name in a received e-invoice is compared with the companies' names.
+LEGAL_FORM_WORDS = {"llc", "opc", "sp", "spc", "fze", "fzc", "fzco", "fzllc", "llcfz", "ltd", "limited", "company", "co",
+                    "plc", "pjsc", "psc", "est", "establishment", "the"}
+
+
+def _name_key(value, strip_legal_form=False):
+    """A company name or ID reduced to lower-case letters and digits: "Orange Hub - L.L.C - O.P.C" is "orangehubllcopc"."""
+    words = re.findall(r"[0-9a-z]+", str(value or "").lower().replace(".", ""))
+    if strip_legal_form:
+        words = [w for w in words if w not in LEGAL_FORM_WORDS]
+    return "".join(words)
 
 
 class AccountMove(models.Model):
@@ -81,6 +94,31 @@ class AccountMove(models.Model):
         """UAE e-invoices go to business customers: the customer needs a TRN or a Peppol address."""
         self.ensure_one()
         return bool(trn_of(self.commercial_partner_id.vat) or self._emirait_buyer_endpoint())
+
+    def _emirait_is_intra_group(self):
+        """A customer with the company's own TRN: another member of its UAE VAT group. Supplies within a VAT group
+        are outside UAE VAT, so they are not e-invoiced."""
+        self.ensure_one()
+        trn = trn_of(self.company_id.vat)
+        return bool(trn) and trn_of(self.commercial_partner_id.vat) == trn
+
+    def _emirait_number_taken_by(self):
+        """Another invoice already sent under this number with the same TRN, by another company of a VAT group.
+        Two e-invoices with one TRN and one number look like one invoice sent twice."""
+        self.ensure_one()
+        return self.sudo().search([
+            ("id", "!=", self.id),
+            ("name", "=", self.name),
+            ("company_id", "in", self.company_id._emirait_trn_group().ids),
+            ("move_type", "in", ("out_invoice", "out_refund")),
+            ("emirait_uuid", "!=", False),
+        ], limit=1)
+
+    def _emirait_number_taken_message(self, other):
+        return _("Number %(number)s is already used by an e-invoice of %(company)s, which has the same TRN (a VAT "
+                 "group). Each company of the group needs its own invoice numbers: give its sales journal its own "
+                 "short code, then send this invoice under a new number.",
+                 number=self.name, company=other.company_id.name)
 
     # ------------------------------------------------------------------
     # The simple invoice JSON (the gateway builds the PINT AE XML)
@@ -198,6 +236,12 @@ class AccountMove(models.Model):
         if not self._emirait_is_b2b():
             raise UserError(_("%s has no TRN or Peppol address. UAE e-invoices are sent to business customers.",
                               self.commercial_partner_id.display_name))
+        if self._emirait_is_intra_group():
+            raise UserError(_("%s has this company's TRN, so it is in the same VAT group. Invoices within a VAT group "
+                              "are not sent as UAE e-invoices.", self.commercial_partner_id.display_name))
+        other = self._emirait_number_taken_by()
+        if other:
+            raise UserError(self._emirait_number_taken_message(other))
 
     def action_emirait_validate(self):
         self.ensure_one()
@@ -262,15 +306,27 @@ class AccountMove(models.Model):
         posted = super()._post(soft=soft)
         for move in posted:
             if move._emirait_is_outgoing() and move.company_id.emirait_auto_send and move.company_id._emirait_ready() \
-                    and move._emirait_is_b2b() and not move.emirait_state:
+                    and move._emirait_is_b2b() and not move._emirait_is_intra_group() and not move.emirait_state:
                 move.emirait_state = "to_send"
         return posted
 
+    def _emirait_reject_taken_number(self, other):
+        message = self._emirait_number_taken_message(other)
+        self.write({"emirait_state": "rejected", "emirait_message": message})
+        self.message_post(body=_("The UAE e-invoice was not sent: %s", message))
+
     def _emirait_send(self):
         self.ensure_one()
+        other = self._emirait_number_taken_by()
+        if other:
+            # Sending would get the other company's e-invoice back as a "duplicate".
+            return self._emirait_reject_taken_number(other)
         payload = self._emirait_payload()
         database_uuid = self.env["ir.config_parameter"].sudo().get_param("database.uuid")
         res = self.company_id._emirait_client().send(payload, idempotency_key(database_uuid, self.id, payload))
+        duplicate_of = (res.data.get("existing") or {}).get("uuid") if res.code == "DUPLICATE_INVOICE" else None
+        # A "duplicate" of another invoice of this database: its number, not this invoice, was sent before.
+        duplicate_owner = duplicate_of and self.sudo().search([("emirait_uuid", "=", duplicate_of), ("id", "!=", self.id)], limit=1)
 
         if res.ok and self.emirait_state in FINAL_STATUSES and res.data.get("uuid") == self.emirait_uuid:
             pass  # A replay of a document that already has its final answer: nothing to change.
@@ -282,10 +338,12 @@ class AccountMove(models.Model):
                 "emirait_sent_at": fields.Datetime.now(),
             })
             self.message_post(body=_("Sent as a UAE e-invoice (%s).", self.emirait_uuid))
-        elif res.code == "DUPLICATE_INVOICE" and (res.data.get("existing") or {}).get("uuid"):
+        elif duplicate_owner:
+            self._emirait_reject_taken_number(duplicate_owner)  # Never take over the other invoice's e-invoice.
+        elif duplicate_of:
             self.write({
                 "emirait_state": "submitted",
-                "emirait_uuid": res.data["existing"]["uuid"],
+                "emirait_uuid": duplicate_of,
                 "emirait_message": res.message,
                 "emirait_sent_at": self.emirait_sent_at or fields.Datetime.now(),
             })
@@ -361,17 +419,21 @@ class AccountMove(models.Model):
 
     @api.model
     def _cron_emirait_receive(self):
+        # The companies of one TRN (a UAE VAT group) receive together: the TRN's e-invoices are listed once, and
+        # each becomes one bill, in the company it is for.
+        groups = {}
         for company in self.env["res.company"].sudo().search([]):
             trn = trn_of(company.vat)
-            if not company._emirait_ready() or not trn:
-                continue
-            client = company._emirait_client()
+            if trn and company._emirait_ready():
+                groups[trn] = groups.get(trn, self.env["res.company"].sudo()) | company
+        for trn, companies in groups.items():
+            client = companies.sorted(lambda c: (not c.emirait_receive_default, c.id))[:1]._emirait_client()
             res = client.received_list()
             if not res.ok:
                 continue
             items = [i for i in res.data.get("items") or [] if i.get("uuid") and i.get("trn") == trn]
             known = set(self.sudo().search([
-                ("company_id", "=", company.id),
+                ("company_id", "in", companies.ids),
                 ("emirait_uuid", "in", [i["uuid"] for i in items]),
                 ("move_type", "in", ("in_invoice", "in_refund")),
             ]).mapped("emirait_uuid"))
@@ -380,17 +442,42 @@ class AccountMove(models.Model):
                     continue
                 try:
                     with self.env.cr.savepoint():
-                        self._emirait_import_received(company, client, item["uuid"])
+                        self._emirait_import_received(companies, client, item["uuid"])
                 except Exception:
                     _logger.exception("EmiraIT: importing received e-invoice %s failed", item["uuid"])
 
     @api.model
-    def _emirait_import_received(self, company, client, uuid):
+    def _emirait_received_company(self, companies, payload):
+        """The company a received e-invoice is for, and whether the e-invoice names it. Companies of a VAT group
+        share one TRN, so the buyer's trade licence number tells them apart, then its name. An e-invoice that names
+        none of them goes to the company set to receive the group's e-invoices."""
+        if len(companies) == 1:
+            return companies, True
+        buyer = payload.get("AccountingCustomerParty") or {}
+        legal = buyer.get("PartyLegalEntity") or {}
+
+        legal_id = _name_key(legal.get("CompanyID"))
+        if legal_id:
+            match = companies.filtered(lambda c: _name_key(c.company_registry) == legal_id)
+            if len(match) == 1:
+                return match, True
+        names = (buyer.get("PartyName"), legal.get("RegistrationName"))
+        for strip in (False, True):  # The exact name first, then the name without its legal form (LLC, OPC, FZE...).
+            keys = {_name_key(name, strip) for name in names} - {""}
+            match = companies.filtered(lambda c: _name_key(c.name, strip) in keys)
+            if len(match) == 1:
+                return match, True
+        default = companies.filtered("emirait_receive_default")[:1] or companies.sorted("id")[:1]
+        return default, False
+
+    @api.model
+    def _emirait_import_received(self, companies, client, uuid):
         res = client.received(uuid)
         payload = res.data.get("requestPayload") if res.ok else None
         if not isinstance(payload, dict):
             return self.browse()
 
+        company, named = self._emirait_received_company(companies, payload)
         invoice = payload.get("Invoice") or {}
         supplier = payload.get("AccountingSupplierParty") or {}
         move_type = "in_refund" if str(invoice.get("InvoiceTypeCode") or "") in CREDIT_TYPE_CODES else "in_invoice"
@@ -421,6 +508,13 @@ class AccountMove(models.Model):
         })
         bill.message_post(body=_("Created from UAE e-invoice %(number)s of %(supplier)s.",
                                  number=invoice.get("InvoiceNumber") or uuid, supplier=bill.partner_id.display_name))
+        if not named:
+            buyer = payload.get("AccountingCustomerParty") or {}
+            bill.message_post(body=_(
+                "This e-invoice was sent to the VAT group's TRN and names none of its companies by trade licence number "
+                "or name (it names %(buyer)s), so it was put in %(company)s. Check that it belongs here.",
+                buyer=buyer.get("PartyName") or (buyer.get("PartyLegalEntity") or {}).get("RegistrationName") or "-",
+                company=company.name))
         return bill
 
     @api.model
@@ -428,7 +522,7 @@ class AccountMove(models.Model):
         trn = trn_of(str(supplier.get("PartyTaxCompanyID") or ""))
         Partner = self.env["res.partner"].sudo().with_company(company)
         if trn:
-            for partner in Partner.search([("vat", "ilike", trn[-6:])], limit=20):
+            for partner in Partner.search([("vat", "ilike", trn[-6:]), ("company_id", "in", (False, company.id))], limit=20):
                 if trn_of(partner.vat) == trn:
                     return partner.commercial_partner_id
         legal = supplier.get("PartyLegalEntity") or {}
