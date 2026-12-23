@@ -9,7 +9,7 @@ on:
 env:
   ODOO_IMAGE: odoo:19.0
   INSTALL: emirait_uae_einvoice
-  ODOO_TESTS: 7
+  ODOO_TESTS: 10
 
 jobs:
   odoo:

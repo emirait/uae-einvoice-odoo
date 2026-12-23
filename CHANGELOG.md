@@ -1,5 +1,16 @@
 # Changelog
 
+## 19.0.1.2.0
+
+Several companies of one UAE VAT group (one TRN) in one database:
+- A received e-invoice becomes one draft bill, in the company it names by trade licence number or name, instead of
+  one bill in each company with the TRN. The new setting *Receives the VAT group's e-invoices* picks the company for
+  those that name none of them.
+- An invoice whose number another company of the group already sent is not sent: the network would take it for a
+  duplicate, and it is no longer linked to the other company's e-invoice.
+- Invoices between companies of the group are not sent as e-invoices.
+- A received bill's supplier is looked for only among the contacts its company can use.
+
 ## 19.0.1.1.1
 
 - First version for Odoo 19, with the features of 18.0.1.1.1.
