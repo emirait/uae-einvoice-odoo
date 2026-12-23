@@ -9,6 +9,7 @@ class ResConfigSettings(models.TransientModel):
 
     emirait_api_key = fields.Char(related="company_id.emirait_api_key", readonly=False)
     emirait_auto_send = fields.Boolean(related="company_id.emirait_auto_send", readonly=False)
+    emirait_receive_default = fields.Boolean(related="company_id.emirait_receive_default", readonly=False)
 
     def _emirait_notify(self, response_or_text, ok=None, title=None):
         text = response_or_text if isinstance(response_or_text, str) else response_or_text.explain()

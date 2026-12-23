@@ -11,6 +11,7 @@ from datetime import timedelta
 from unittest.mock import patch
 
 from odoo import fields
+from odoo.exceptions import UserError
 from odoo.addons.account.tests.common import AccountTestInvoicingCommon
 from odoo.addons.emirait_uae_einvoice.emirait_api import EmiraitClient, EmiraitResponse
 from odoo.tests import tagged
@@ -91,6 +92,18 @@ class TestEmiraitInvoice(AccountTestInvoicingCommon):
 
     def _answer(self, status, code, data=None, message=""):
         return EmiraitResponse(status, 200 <= status < 300, code, message, data or {})
+
+    def _group_member(self):
+        """A second company with the same TRN: another member of the same UAE VAT group."""
+        self.company.name = "Orange Wheels Kids Games Hall - L.L.C - O.P.C"
+        member = self.company_data_2["company"]
+        member.write({
+            "name": "Orange Hub Play Centre - L.L.C - O.P.C",
+            "vat": SELLER_TRN,
+            "company_registry": "CN-1234567",
+            "emirait_api_key": "eim_test_" + "b" * 40,
+        })
+        return member
 
     # ------------------------------------------------------------------
 
@@ -240,3 +253,99 @@ class TestEmiraitInvoice(AccountTestInvoicingCommon):
         self.assertEqual((discount.name, discount.price_unit, discount.tax_ids), ("Loyalty discount", -20.0, self.purchase_vat5))
         self.assertAlmostEqual(bills.amount_total, 1300 + 180 * 1.05)
         self.assertFalse(self.env["account.move"].search([("emirait_uuid", "=", "r-2")]))
+
+    # ------------------------------------------------------------------
+    # Companies of one UAE VAT group: one TRN in several companies
+    # ------------------------------------------------------------------
+
+    def test_a_vat_group_imports_each_received_e_invoice_once_in_the_company_it_names(self):
+        member = self._group_member()
+        member.emirait_receive_default = True
+
+        def detail(number, buyer):
+            return self._answer(200, "OK", {"requestPayload": {
+                "Invoice": {"InvoiceNumber": number, "IssueDate": "2027-01-10", "InvoiceTypeCode": "380", "DocumentCurrencyCode": "AED"},
+                "AccountingSupplierParty": {"PartyName": "Toy Supplier LLC", "PartyTaxCompanyID": "100555666700003"},
+                "AccountingCustomerParty": dict(buyer, PartyTaxCompanyID=SELLER_TRN),
+                "InvoiceLine": [{"InvoicedQuantity": "1.000000", "LineExtensionAmount": "100.000",
+                                 "Item": {"Name": "Toys", "TaxCategoryID": "S", "TaxCategoryPercent": "5."}}],
+            }})
+
+        details = {
+            # By trade licence number, written differently.
+            "/v1/received/r-hub": detail("SUP-1", {"PartyName": "Orange Hub", "PartyLegalEntity": {"CompanyID": "cn 1234567"}}),
+            # By name, with its legal form written differently.
+            "/v1/received/r-wheels": detail("SUP-2", {"PartyName": "ORANGE WHEELS KIDS GAMES HALL L.L.C."}),
+            # Naming none of them: to the company set to receive the group's e-invoices.
+            "/v1/received/r-group": detail("SUP-3", {"PartyName": "Orange Group"}),
+        }
+        listed = self._answer(200, "OK", {"items": [{"uuid": u, "trn": SELLER_TRN, "direction": "in"} for u in ("r-hub", "r-wheels", "r-group")]})
+        calls = []
+
+        def fake_request(client, method, path, body=None, params=None, headers=None):
+            calls.append(path)
+            return listed if path == "/v1/invoices" else details[path]
+
+        with patch.object(EmiraitClient, "request", fake_request):
+            self.env["account.move"]._cron_emirait_receive()
+            self.env["account.move"]._cron_emirait_receive()
+
+        bills = self.env["account.move"].search([("emirait_uuid", "in", ("r-hub", "r-wheels", "r-group"))])
+        self.assertEqual(len(bills), 3, "Each received e-invoice is one bill, not one per company of the group")
+        self.assertEqual({b.emirait_uuid: b.company_id for b in bills},
+                         {"r-hub": member, "r-wheels": self.company, "r-group": member})
+        self.assertEqual(calls.count("/v1/invoices"), 2, "The group's TRN is listed once a run")
+        self.assertEqual(len(bills.partner_id), 1, "The supplier is found again, not created twice")
+
+        unnamed = bills.filtered(lambda b: b.emirait_uuid == "r-group")
+        self.assertTrue(any("names none of its companies" in str(m.body) for m in unnamed.message_ids))
+        named = bills - unnamed
+        self.assertFalse(any("names none of its companies" in str(m.body) for m in named.message_ids))
+
+    def test_a_vat_group_never_sends_one_number_from_two_companies(self):
+        member = self._group_member()
+        first = self._invoice()
+        first.write({"emirait_state": "success", "emirait_uuid": "u-first"})
+
+        clash = self.env["account.move"].with_company(member).create({
+            "move_type": "out_invoice",
+            "journal_id": self.company_data_2["default_journal_sale"].id,
+            "partner_id": self.buyer.id,
+            "invoice_date": "2027-01-15",
+            "invoice_line_ids": [(0, 0, {"name": "Party booking", "quantity": 1, "price_unit": 500,
+                                         "tax_ids": [(6, 0, self.company_data_2["default_tax_sale"].ids)]})],
+        })
+        clash.action_post()
+        self.assertEqual(clash.name, first.name, "Both companies number their invoices the same way")
+
+        with self.assertRaisesRegex(UserError, "already used by an e-invoice of Orange Wheels"):
+            clash.action_emirait_send()
+
+        # Queued by automatic sending: the cron rejects it without sending it.
+        calls = []
+        clash.emirait_state = "to_send"
+        with patch.object(EmiraitClient, "request", lambda *a, **k: calls.append(a) or self._answer(201, "SUBMITTED", {"uuid": "u-x"})):
+            self.env["account.move"]._cron_emirait_process()
+        self.assertFalse(calls)
+        self.assertEqual((clash.emirait_state, clash.emirait_uuid), ("rejected", False))
+        self.assertIn("own invoice numbers", clash.emirait_message)
+
+        # The network calls another invoice a duplicate of one of this database: it does not take over that e-invoice.
+        second = self._invoice()
+        duplicate = self._answer(409, "DUPLICATE_INVOICE", {"existing": {"uuid": "u-first"}}, "Document already exists")
+        with patch.object(EmiraitClient, "request", lambda *a, **k: duplicate):
+            second.action_emirait_send()
+        self.assertEqual((second.emirait_state, second.emirait_uuid), ("rejected", False))
+        self.assertEqual(first.emirait_uuid, "u-first")
+
+    def test_invoices_between_companies_of_a_vat_group_are_not_e_invoiced(self):
+        self._group_member()
+        self.company.emirait_auto_send = True
+        sister = self.env["res.partner"].create({
+            "name": "Orange Seeds Nurseries - L.L.C - O.P.C", "is_company": True, "vat": SELLER_TRN,
+            "country_id": self.env.ref("base.ae").id,
+        })
+        internal = self._invoice(partner=sister)
+        self.assertFalse(internal.emirait_state)
+        with self.assertRaisesRegex(UserError, "same VAT group"):
+            internal.action_emirait_send()

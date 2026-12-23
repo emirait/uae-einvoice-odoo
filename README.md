@@ -26,6 +26,8 @@ into Odoo as draft vendor bills.
 - **Tax mapping:** set each tax's UAE VAT category (standard, zero rated, exempt or out of scope) and, for exempt
   taxes, the article of the VAT law that exempts the supply.
 - **Credit notes** state their UAE reason (cancelled, returned, price changed, tax error, volume discount).
+- **Several companies** in one database, each with its own API key and settings, including the companies of a
+  **UAE VAT group** that share one TRN (see below).
 
 The UAE rules (the 10-digit Peppol address, emirate codes, tax subtotals, rounding) are applied by the EmiraIT API,
 so they stay current without updating this module.
@@ -50,6 +52,22 @@ test steps are on its login page. It uses the sandbox and is reset every night.
    **Send UAE e-invoice**. On a credit note, first choose its **Credit reason (UAE)**: the default is a price change.
 
 Sandbox keys (`eim_test_…`) send nothing real: use them to test. Live keys (`eim_live_…`) send real e-invoices.
+
+## Several companies and VAT groups
+
+Each company has its own API key, automatic sending and TRN registration: switch to the company, then set them in
+*Settings > Invoicing*. When several companies are members of one **UAE VAT group**, they all have the group's TRN as
+their Tax ID:
+
+- Use API keys of **one EmiraIT account** for all of them: a TRN belongs to one account. Click **Register company
+  TRN** in the first company; the others then show it as registered.
+- Give each company **its own invoice numbers**, for example a different short code on each sales journal. Two
+  e-invoices with the same TRN and number look like one invoice sent twice, so the module does not send an invoice
+  whose number another company of the group already sent.
+- A received e-invoice is addressed to the group's TRN. It becomes one draft bill, in the company it names by trade
+  licence number (the company's **Company Registry**) or by name. Tick **Receives the VAT group's e-invoices** on
+  one company: e-invoices that name none of them go there, with a note on the bill.
+- Invoices between companies of the group (a customer with the group's own TRN) are not sent as e-invoices.
 
 ## Need help?
 

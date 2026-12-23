@@ -29,6 +29,10 @@
                              help="Send posted customer invoices and credit notes to business customers (with a TRN or Peppol address) without clicking Send.">
                         <field name="emirait_auto_send"/>
                     </setting>
+                    <setting string="Receives the VAT group's e-invoices" company_dependent="1" groups="base.group_multi_company"
+                             help="For companies that share one TRN (a UAE VAT group). A received e-invoice goes to the company it names, by trade licence number (Company Registry) or name. One that names none of them goes to this company. Set it on one company of the group.">
+                        <field name="emirait_receive_default"/>
+                    </setting>
                 </block>
             </xpath>
         </field>
