@@ -1,9 +1,13 @@
 <section class="container py-5">
     <div class="text-center">
-        <h1 class="font-weight-bold mb-3">UAE E-Invoicing for Odoo (PINT AE)</h1>
-        <p class="lead mb-4">Send Odoo invoices and credit notes as UAE e-invoices over Peppol, see whether they were
-            accepted on the invoice itself, and receive supplier e-invoices as draft vendor bills.</p>
-        <p class="mb-4"><b>Free, open source (LGPL-3)</b> &middot; Odoo 16 Community and Enterprise &middot; Self-hosted and Odoo.sh</p>
+        <h1 class="font-weight-bold mb-3">UAE E-Invoicing for Odoo (PINT AE, Peppol)</h1>
+        <p class="lead mb-4">Send Odoo invoices and credit notes as UAE e-invoices in the PINT AE format over Peppol, see on
+            each invoice whether it was accepted, and receive supplier e-invoices as draft vendor bills. Made for the UAE
+            e-invoicing mandate by EmiraIT, a UAE software company in Dubai.</p>
+        <p class="mb-3"><b>Free, open source (LGPL-3)</b> &middot; Odoo 16 Community and Enterprise &middot; Self-hosted and
+            Odoo.sh &middot; Several companies and VAT groups</p>
+        <p class="mb-4"><a href="https://www.emirait.com/e-invoicing/erp/odoo">UAE e-invoicing for Odoo on emirait.com</a>
+            &middot; <a href="https://www.emirait.com/e-invoicing/erp/odoo/install">Installation guide with screenshots</a></p>
         <img src="banner.png" class="img-fluid" alt="UAE e-invoicing for Odoo by EmiraIT"/>
     </div>
 </section>
@@ -12,6 +16,21 @@
     <h2 class="text-center font-weight-bold mb-3">Try it now in the live demo</h2>
     <p class="text-center mb-0">Click <b>Live Preview</b> at the top of this page. The demo's login page shows the user,
         the password and five short test steps. You can send a sandbox e-invoice in about two minutes.</p>
+</section>
+
+<section class="container py-5 border-top">
+    <h2 class="text-center font-weight-bold mb-3">Ready for the UAE e-invoicing mandate</h2>
+    <p>In the UAE, B2B and B2G invoices are becoming e-invoices: structured data in the PINT AE format, sent by the
+        supplier's accredited service provider (ASP) over the Peppol network to the buyer's, with the tax data reported
+        to the Federal Tax Authority. A PDF sent by email is no longer enough.</p>
+    <ul>
+        <li>Revenue of AED 50 million or more: e-invoicing is mandatory from 1 January 2027.</li>
+        <li>Revenue below AED 50 million: appoint an accredited service provider by 31 March 2027 and go live by
+            1 July 2027.</li>
+    </ul>
+    <p class="mb-0">This module does it from inside Odoo, so you keep invoicing as you do today. Dates as announced by
+        the UAE Ministry of Finance. <a href="https://www.emirait.com/e-invoicing">Read the UAE e-invoicing guide: key
+        dates, service providers and penalties</a>.</p>
 </section>
 
 <section class="container py-5 border-top">
@@ -28,14 +47,21 @@
                 the invoices that need attention.</p></div>
         <div class="col-md-6 mb-4"><h4>Receive supplier e-invoices</h4>
             <p>E-invoices sent to your TRN become draft vendor bills, with the supplier, lines and VAT filled in and the
-                original data attached. You review and post them. Several companies in one database each get their own,
-                also the companies of a VAT group that share one TRN.</p></div>
+                original data attached. You review and post them.</p></div>
         <div class="col-md-6 mb-4"><h4>UAE VAT categories</h4>
             <p>Each Odoo tax is mapped to standard rated, zero rated, exempt or out of scope, with the exemption reason
                 UAE e-invoices ask for.</p></div>
         <div class="col-md-6 mb-4"><h4>Credit notes with their UAE reason</h4>
             <p>Cancelled, returned, price changed, tax charged in error or volume discount, with the reference to the
                 original invoice.</p></div>
+        <div class="col-md-6 mb-4"><h4>Several companies and VAT groups</h4>
+            <p>Each company in one Odoo database sends and receives its own e-invoices. Companies of one UAE VAT group that
+                share a TRN get each received e-invoice once, in the company it names, never send one invoice number
+                twice, and do not e-invoice each other.</p></div>
+        <div class="col-md-6 mb-4"><h4>PINT AE and Peppol, handled for you</h4>
+            <p>The <a href="https://www.emirait.com/e-invoicing/api-integration">EmiraIT e-invoicing API</a> converts each
+                invoice to PINT AE, validates it and exchanges it with the buyer's service provider over Peppol. You do not
+                build XML or connect to Peppol yourself.</p></div>
     </div>
 </section>
 
@@ -59,13 +85,16 @@
         <li class="mb-2">Fill in the company's 15-digit TRN, street, city and emirate, and click <i>Register company TRN</i>.</li>
         <li class="mb-2">Open a posted invoice to a business customer that has a TRN and click <i>Send UAE e-invoice</i>.</li>
     </ol>
+    <p class="text-center mb-0">Every step, with a screenshot, is in the
+        <a href="https://www.emirait.com/e-invoicing/erp/odoo/install">installation guide for the Odoo e-invoicing module</a>.</p>
 </section>
 
 <section class="container py-5 border-top">
     <h2 class="text-center font-weight-bold mb-4">Before you install: the external service</h2>
     <p>UAE e-invoices have to go through an accredited service provider, so this module works with an external service: the
         <b>EmiraIT e-invoicing API</b>. The module is free, but the service is separate: it needs an EmiraIT account and API
-        key, and live use is on a service plan. A sandbox key is available for testing.</p>
+        key, and live use is on a service plan. A sandbox key is available for testing:
+        <a href="https://www.emirait.com/e-invoicing/integration-request">request an API key</a>.</p>
     <p><b>Data sent:</b> when you check or send an e-invoice, or switch on automatic sending, the module sends that
         invoice's data to EmiraIT: your company's name, TRN, licence number and address, the customer's name, TRN and
         address, the lines, VAT, totals, dates, references and your IBAN if it is on the invoice. It also asks the service
@@ -76,18 +105,32 @@
 <section class="container py-5 border-top">
     <h2 class="text-center font-weight-bold mb-4">Questions</h2>
     <h5>Which Odoo versions are supported?</h5>
-    <p>Odoo 16, Community and Enterprise, self-hosted or on Odoo.sh. Odoo Online does not allow custom modules.</p>
+    <p>This listing is for Odoo 16. The same module is available for Odoo 16, 17, 18 and 19: choose your version at the
+        top of this page. Community and Enterprise, self-hosted or on Odoo.sh. Odoo Online does not allow custom modules.</p>
+    <h5>What is PINT AE?</h5>
+    <p>PINT AE is the UAE's version of the Peppol International invoice format (PINT): the data standard every UAE
+        e-invoice follows. The module fills it from the Odoo invoice, so you never edit XML.</p>
+    <h5>Do I need an accredited service provider?</h5>
+    <p>Yes. Every business in scope appoints one. EmiraIT works with accredited service providers, helps you choose and
+        register, and connects the module to yours through the EmiraIT API.</p>
     <h5>Can I test without sending real e-invoices?</h5>
     <p>Yes. With a sandbox key, invoices go through the same checks and conversion, but nothing is reported to the Federal
         Tax Authority.</p>
     <h5>Are sales to consumers sent?</h5>
     <p>No. Only invoices to business customers with a TRN or a Peppol address are sent.</p>
+    <h5>We have several companies in one database, in one VAT group. Does it work?</h5>
+    <p>Yes. Use one EmiraIT account, give each company its own journal short code, and tick <i>Receives the VAT group's
+        e-invoices</i> on the company that should get the e-invoices that name no company of the group.</p>
+    <h5>Can you install it for us?</h5>
+    <p>Yes. Our team in Dubai installs, configures and supports the module, and adapts it to your other Odoo modules.
+        See <a href="https://www.emirait.com/e-invoicing/erp/odoo">UAE e-invoicing for Odoo</a>.</p>
 </section>
 
 <section class="container py-5 border-top text-center">
     <h2 class="font-weight-bold mb-3">Questions, or need a sandbox key?</h2>
     <p>Write to us with your Odoo version. We reply within one business day.</p>
-    <p><a class="btn btn-primary" href="mailto:sales@emirait.com?subject=UAE%20e-invoicing%20for%20Odoo">sales@emirait.com</a></p>
+    <p><a class="btn btn-primary" href="mailto:sales@emirait.com?subject=UAE%20e-invoicing%20for%20Odoo">sales@emirait.com</a>
+        <a class="btn btn-outline-primary" href="https://www.emirait.com/e-invoicing/erp/odoo">www.emirait.com</a></p>
     <p class="text-muted small mt-4">Odoo is a trademark of Odoo S.A. EmiraIT is an independent integrator, not affiliated
         with or endorsed by Odoo S.A.</p>
 </section>
